@@ -1,12 +1,12 @@
 document.addEventListener('DOMContentLoaded', () => {
   const collectBtn = document.getElementById('collectBtn')
-  const apiUrlInput = document.getElementById('apiUrl')
+  // const apiUrlInput = document.getElementById('apiUrl') // Removed
   const projectSelect = document.getElementById('projectSelect')
   const countrySelect = document.getElementById('countrySelect')
   const statusDiv = document.getElementById('status')
   // 国家下拉['cn', 'my', 'idn', 'th', 'ph', 'vn', 'jtw']
   const countryOptions = [{
-    value: 'cn',
+    value: 'zh',
     text: '中国'
   }, {
     value: 'my',
@@ -37,30 +37,70 @@ document.addEventListener('DOMContentLoaded', () => {
   })
 
   // 默认 API 地址
-  const DEFAULT_API_URL = 'http://localhost:3000/coverage/client'
+  const API_URL = 'https://demo-process-flow-inner.yunlu-tech.cn/processflow/vueCover/api/coverage'
 
-  // 加载保存的设置
-  chrome.storage.local.get(['apiUrl', 'selectedProject', 'selectedCountry'], (result) => {
-    apiUrlInput.value = result.apiUrl || DEFAULT_API_URL
-    if (result.selectedProject) {
-      projectSelect.value = result.selectedProject
-    }
-    if (result.selectedCountry) {
-      countrySelect.value = result.selectedCountry
-      // 初始化时获取项目
-      fetchProjects(result.selectedCountry)
-    } else {
-      // 如果没有保存的国家，默认选第一个并获取
-      if (countrySelect.options.length > 0) {
-        fetchProjects(countrySelect.value)
+  // 将初始化包装为异步函数
+  async function init() {
+    let autoDetectedCountry = null
+
+    try {
+      // 尝试从页面获取 jmsCountryName
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+      if (tab && tab.url && !tab.url.startsWith('chrome://')) {
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => localStorage.getItem('jmsCountryName')
+        })
+        const pageCountry = results[0]?.result
+        if (pageCountry) {
+          const lower = pageCountry.toLowerCase()
+          // 检查该值是否在我们的选项中
+          const exists = countryOptions.some(opt => opt.value === lower)
+          if (exists) {
+            autoDetectedCountry = lower
+            console.log('Auto-detected country from page:', lower)
+          }
+        }
       }
+    } catch (err) {
+      console.log('Could not detect country from page:', err)
     }
-  })
 
+    // 加载保存的设置
+    chrome.storage.local.get(['selectedProject', 'selectedCountry'], (result) => {
+      if (result.selectedProject) {
+        projectSelect.value = result.selectedProject
+      }
+
+      // 优先级: 页面检测 > 上次保存 > 默认
+      if (autoDetectedCountry) {
+        countrySelect.value = autoDetectedCountry
+        // 如果检测到的和保存的不一样，更新保存并获取
+        if (autoDetectedCountry !== result.selectedCountry) {
+          chrome.storage.local.set({ selectedCountry: autoDetectedCountry })
+        }
+        fetchProjects(autoDetectedCountry)
+      } else if (result.selectedCountry) {
+        countrySelect.value = result.selectedCountry
+        fetchProjects(result.selectedCountry)
+      } else {
+        // 如果没有，默认选第一个
+        if (countrySelect.options.length > 0) {
+          fetchProjects(countrySelect.value)
+        }
+      }
+    })
+  }
+
+  // 执行初始化
+  init()
+
+  /* Removed input listener
   // 输入时保存设置
   apiUrlInput.addEventListener('input', () => {
     chrome.storage.local.set({ apiUrl: apiUrlInput.value })
   })
+  */
 
   // 保存项目选择
   projectSelect.addEventListener('change', () => {
@@ -75,12 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
   })
 
   function getDataKey(project, country) {
-    if (project === '__coverage__') {
-      return '__coverage__'
-    }
-    // 构造 Key: __jms + country + _ + project + __
-    // 例如: __jmsidn_servicequality_web_front__
-    return `__jms${country}_${project}__`
+    return `__${project}__`.replace(/-/g, '_')
   }
 
   // 获取项目列表
@@ -95,12 +130,18 @@ document.addEventListener('DOMContentLoaded', () => {
       // 构造请求参数
 
 
-      const response = await fetch(`https://demo-process-flow-inner.yunlu-tech.cn/processflow/app/config/queryList?country=${country}&size=1000&current=1&type=vue`, {
+      const response = await fetch(`https://demo-process-flow-inner.yunlu-tech.cn/processflow/cover/app/config/queryProjects?country=${country}&size=1000&current=1&type=vue`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Countrycode': country
-        }
+        },
+        body: JSON.stringify({
+          country: country,
+          size: 1000,
+          current: 1,
+          type: 'vue'
+        })
       })
 
       if (!response.ok) {
@@ -112,21 +153,18 @@ document.addEventListener('DOMContentLoaded', () => {
       // 清空当前选项
       projectSelect.innerHTML = ''
 
-      // 添加默认选项
-      const defaultOption = document.createElement('option')
-      defaultOption.value = '__coverage__'
-      defaultOption.textContent = 'Standard (__coverage__)'
-      projectSelect.appendChild(defaultOption)
+
 
       // 解析返回数据
       // 假设结构为 res.data.records 或者是 res.data
-      const list = res.data?.records || res.data || []
+      const list = res.data?.data || res.data || []
+      console.log('Fetched Projects List:', list)
 
       list.forEach(item => {
         const option = document.createElement('option')
         // 使用 configCode 作为 value, name 作为显示文本
-        option.value = item.configCode || item.code || item.id
-        option.textContent = item.name || item.appName || 'Unknown Project'
+        option.value = item.projectName
+        option.textContent = item.projectName
         projectSelect.appendChild(option)
       })
 
@@ -150,29 +188,39 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   collectBtn.addEventListener('click', async () => {
-    const apiUrl = apiUrlInput.value.trim()
-    const project = projectSelect.value
-    const country = countrySelect.value
-    const dataKey = getDataKey(project, country)
-
-    if (!apiUrl) {
-      showStatus('请输入有效的 API 地址', 'error')
-      return
-    }
-
-    collectBtn.disabled = true
-    collectBtn.textContent = '处理中...'
-    showStatus(`正在查找: ${dataKey}`) // 提示用户正在查找什么Key
-
     try {
-      // 获取当前激活的标签页
+      // 1. 获取当前页面 URL 以判断环境
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-
       if (!tab) {
         throw new Error('无法获取当前标签页')
       }
 
-      // 在 MAIN 世界执行脚本以访问 window 对象
+      const isUat = tab.url.includes('demo')
+      const country = countrySelect.value
+      let project = projectSelect.value
+
+      // 2. UAT 环境特殊处理
+      if (isUat && project !== '__coverage__') {
+        // UAT 格式: uat-front-jms{country}-{project}
+        // 例如: uat-front-jmsmy-jmsmy-servicequality-web-front
+        project = `uat-front-jms${country}-${project}`
+      }
+
+      // 3. 生成 Data Key
+      // 如果 project 是 __coverage__，保持原样 (但上面的 if 已经排除了)
+      // 否则: __uat_front_jmsmy_jmsmy_...__
+      let dataKey
+      if (project === '__coverage__') {
+        dataKey = '__coverage__'
+      } else {
+        dataKey = `__${project}__`.replace(/-/g, '_')
+      }
+
+      collectBtn.disabled = true
+      collectBtn.textContent = '处理中...'
+      showStatus(`正在查找: ${dataKey}`)
+
+      // 4. 执行脚本
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         world: 'MAIN',
@@ -193,10 +241,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
       showStatus('获取成功，正在上传...', 'success')
 
-      // 发送数据到 API
-      await sendDataToApi(apiUrl, data)
+      // 获取项目名称 (Application Name)
+      const selectedOption = projectSelect.options[projectSelect.selectedIndex]
+      let applicationName = selectedOption ? selectedOption.text : ''
 
-      showStatus('上传成功！', 'success')
+      // UAT 环境下 ApplicationName 也需要加前缀
+      if (isUat && project !== '__coverage__') {
+        applicationName = `uat-front-jms${country}-${applicationName}`
+      }
+
+      // 发送数据到 API
+      // 注意: 这里传入的 project 实际上在 sendDataToApi 里没用到，因为 payload 用的 applicationName
+      // 但为了保持一致性，API url 里的 country 依然是原始 country
+      await sendDataToApi(API_URL, data, country, applicationName)
+
+      showStatus(`上传成功！(${isUat ? 'UAT' : 'PROD'})`, 'success')
 
     } catch (error) {
       console.error(error)
@@ -207,14 +266,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   })
 
-  async function sendDataToApi(url, data) {
+  async function sendDataToApi(url, coverageData, country, applicationName) {
     try {
+      // 构造符合要求的 Payload
+      const payload = {
+        data: coverageData,
+        country: country,
+        applicationName: applicationName,
+        appId: "",
+        gitlabToken: "",
+        branchDetail: null
+      }
+
       const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(data)
+        body: JSON.stringify(payload)
       })
 
       if (!response.ok) {
@@ -224,6 +293,41 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       throw err
     }
+  }
+
+  // 调试按钮逻辑
+  const debugBtn = document.getElementById('debugBtn')
+  if (debugBtn) {
+    debugBtn.addEventListener('click', async () => {
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+        if (!tab) return
+
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => {
+            return {
+              url: window.location.href,
+              title: document.title,
+              country: localStorage.getItem('jmsCountryName'),
+              project: localStorage.getItem('jmsProjectName')
+            }
+          }
+        })
+
+        const info = results[0]?.result
+        if (info) {
+          console.log('Page Info:', info)
+          const msg = `URL: ${info.url}\nTitle: ${info.title}\nCountry (Storage): ${info.country || 'N/A'}\nProject (Storage): ${info.project || 'N/A'}`
+          // 使用 pre 标签格式化显示或 alert，这里简单复用 statusDiv 并允许换行
+          statusDiv.innerHTML = msg.replace(/\n/g, '<br/>')
+          statusDiv.className = 'status-message' // 清除颜色样式，保持中性
+        }
+      } catch (err) {
+        console.error('Debug info fetch failed:', err)
+        showStatus(`调试获取失败: ${err.message}`, 'error')
+      }
+    })
   }
 
   function showStatus(message, type = '') {

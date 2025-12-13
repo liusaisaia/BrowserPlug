@@ -22,15 +22,12 @@
         <option value="__coverage__">Standard (__coverage__)</option>
       </select>
     </div>
-    <div class="input-group">
-      <label for="apiUrl">上报接口 (API URL)</label>
-      <input type="text" id="apiUrl" placeholder="请输入接口地址 (例如 http://localhost:3000/report)"
-        value="http://localhost:3000/coverage/client">
-    </div>
-    <div class="actions">
-      <button id="collectBtn" class="primary-btn">收集并上传</button>
-    </div>
-    <div id="status" class="status-message"></div>
+
+    <button id="collectBtn" class="primary-btn">收集并上传</button>
+    <button id="debugBtn" class="secondary-btn" style="margin-top: 10px; display: none;">打印页面信息 (Debug)</button>
+  </div>
+  <div id="status" class="status-message"></div>
+  <div class="footer">如有疑问请联系服务质量-刘赛赛</div>
   </div>
   <script src="popup.js"></script>
 </body>
