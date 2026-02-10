@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   })
 
   // 默认 API 地址
-  const API_URL = 'https://demo-process-flow-inner.yunlu-tech.cn/processflow/vueCover/api/coverage'
+  const API_URL = 'https://10.99.72.87/api/coverage'
 
   // 将初始化包装为异步函数
   async function init() {
@@ -195,12 +195,11 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error('无法获取当前标签页')
       }
 
-      const isUat = tab.url.includes('demo')
       const country = countrySelect.value
       let project = projectSelect.value
 
       // 2. UAT 环境特殊处理
-      if (isUat && project !== '__coverage__') {
+      if (project !== '__coverage__') {
         // UAT 格式: uat-front-jms{country}-{project}
         // 例如: uat-front-jmsmy-jmsmy-servicequality-web-front
         project = `uat-front-jms${country}-${project}`
@@ -281,7 +280,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const response = await fetch(url, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Countrycode': country
         },
         body: JSON.stringify(payload)
       })
