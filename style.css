@@ -72,6 +72,13 @@ select {
   padding-right: 28px;
 }
 
+select.single-option {
+  background-image: none;
+  padding-right: 10px;
+  cursor: default;
+  background-color: #f8fafc;
+}
+
 input[type="text"]:focus,
 select:focus {
   border-color: #3b82f6;

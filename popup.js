@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const countrySelect = document.getElementById('countrySelect')
   const statusDiv = document.getElementById('status')
   // 国家下拉['cn', 'my', 'idn', 'th', 'ph', 'vn', 'jtw']
-  const countryOptions = [{
+  const DEFAULT_COUNTRY_OPTIONS = [{
     value: 'zh',
     text: '中国'
   }, {
@@ -28,13 +28,112 @@ document.addEventListener('DOMContentLoaded', () => {
     text: '新加坡'
   }]
 
-  // 初始化国家选项
-  countryOptions.forEach(opt => {
-    const option = document.createElement('option')
-    option.value = opt.value
-    option.textContent = `${opt.value.toUpperCase()} (${opt.text})`
-    countrySelect.appendChild(option)
-  })
+  let countryOptions = []
+
+  function normalizeCountries(res) {
+    const raw =
+      res?.data?.data ??
+      res?.data?.records ??
+      res?.data ??
+      res?.records ??
+      res ??
+      []
+
+    const list = Array.isArray(raw) ? raw : []
+
+    const normalized = list
+      .map((item) => {
+        const code =
+          item?.code ??
+          item?.countryCode ??
+          item?.country ??
+          item?.value ??
+          item?.key ??
+          item?.abbr
+
+        const name =
+          item?.name ??
+          item?.countryName ??
+          item?.text ??
+          item?.label ??
+          item?.title
+
+        if (!code) return null
+
+        return {
+          value: String(code).toLowerCase(),
+          text: String(name ?? code)
+        }
+      })
+      .filter(Boolean)
+
+    const seen = new Set()
+    return normalized.filter((item) => {
+      if (seen.has(item.value)) return false
+      seen.add(item.value)
+      return true
+    })
+  }
+
+  function checkSingleOption(selectElement) {
+    if (selectElement.options.length <= 1) {
+      selectElement.classList.add('single-option')
+    } else {
+      selectElement.classList.remove('single-option')
+    }
+  }
+
+  function renderCountries(list) {
+    countrySelect.innerHTML = ''
+    list.forEach(opt => {
+      const option = document.createElement('option')
+      option.value = opt.value
+      option.textContent = `${opt.value.toUpperCase()} (${opt.text})`
+      countrySelect.appendChild(option)
+    })
+    checkSingleOption(countrySelect)
+  }
+
+  async function loadCountries() {
+    countrySelect.disabled = true
+    countrySelect.innerHTML = '<option>加载中...</option>'
+
+    try {
+      const response = await fetch('https://demo-coreview-inner.yunlu-tech.cn/api/external/countries', {
+        method: 'GET',
+        credentials: 'include',
+        headers: {
+          'Accept': 'application/json'
+        }
+      })
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+
+      const contentType = response.headers.get('content-type') || ''
+      let res
+      if (contentType.includes('application/json')) {
+        res = await response.json()
+      } else {
+        const text = await response.text()
+        const snippet = text.slice(0, 160).replace(/\s+/g, ' ')
+        throw new Error(`响应不是 JSON (${contentType || 'unknown'}): ${snippet}`)
+      }
+      const list = normalizeCountries(res)
+      if (!list.length) {
+        throw new Error('empty countries')
+      }
+
+      countryOptions = list
+    } catch (error) {
+      console.error('Fetch countries failed:', error)
+      countryOptions = DEFAULT_COUNTRY_OPTIONS
+      showStatus(`加载国家失败: ${error.message}`, 'error')
+    } finally {
+      renderCountries(countryOptions)
+      countrySelect.disabled = false
+    }
+  }
 
   // 默认 API 地址
   const API_URL = 'https://10.99.72.87/api/coverage'
@@ -93,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 执行初始化
-  init()
+  loadCountries().then(init)
 
   /* Removed input listener
   // 输入时保存设置
@@ -183,6 +282,7 @@ document.addEventListener('DOMContentLoaded', () => {
       projectSelect.innerHTML = '<option value="__coverage__">加载失败 - Standard (__coverage__)</option>'
       showStatus(`加载项目失败: ${error.message}`, 'error')
     } finally {
+      checkSingleOption(projectSelect)
       projectSelect.disabled = false
     }
   }
