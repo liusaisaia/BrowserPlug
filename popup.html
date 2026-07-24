@@ -9,26 +9,39 @@
 </head>
 
 <body>
+  <div class="bg-paws" aria-hidden="true"></div>
+
   <div class="container">
-    <h2>覆盖率收集助手</h2>
+    <div class="hero-wrap">
+      <img class="hero" src="images/logo.png" alt="覆盖率收集助手 · J&amp;T Express Coverage Collector" />
+    </div>
+
     <div class="input-group">
-      <label for="countrySelect">国家/环境 (Country)</label>
-      <select id="countrySelect">
-      </select>
+      <label for="countrySelect">国家/环境</label>
+      <div class="jt-select" id="countrySelect">
+        <div class="jt-select__trigger">
+          <span class="jt-select__value">加载中...</span>
+          <svg class="jt-select__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="jt-select__menu"></div>
+      </div>
     </div>
     <div class="input-group">
-      <label for="projectSelect">项目 (Project)</label>
-      <select id="projectSelect">
-        <option value="__coverage__">Standard (__coverage__)</option>
-      </select>
+      <label for="projectSelect">项目</label>
+      <div class="jt-select" id="projectSelect">
+        <div class="jt-select__trigger">
+          <span class="jt-select__value">Standard (__coverage__)</span>
+          <svg class="jt-select__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="jt-select__menu"></div>
+      </div>
     </div>
 
     <button id="collectBtn" class="primary-btn">收集并上传</button>
     <button id="debugBtn" class="secondary-btn" style="margin-top: 10px; display: none;">打印页面信息 (Debug)</button>
   </div>
   <div id="status" class="status-message"></div>
-  <div class="footer">如有疑问请联系服务质量-刘赛赛</div>
-  </div>
+  <div class="footer">如有问题，联系产研支持-刘赛赛</div>
   <script src="popup.js"></script>
 </body>
 
